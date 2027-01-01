@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FAP News Notifier</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="FAP" class="brand-icon" />
+        <div>
+          <h1 class="brand-title">FAP News Notifier</h1>
+          <p class="brand-sub" id="statusSummary">Loading status...</p>
+        </div>
+      </div>
+      <label class="switch" title="Enable/Disable notifications">
+        <input type="checkbox" id="toggleEnabled" />
+        <span class="slider"></span>
+      </label>
+    </header>
+
+    <section class="toolbar">
+      <span class="meta-text" id="lastScanText">Never scanned</span>
+      <div class="toolbar-actions">
+        <button type="button" class="btn btn-ghost btn-xs" id="btnScanNow" title="Rescan open FAP tabs">Scan now</button>
+        <button type="button" class="btn btn-ghost btn-xs" id="btnOpenFap" title="Open FAP homepage">Open FAP ↗</button>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Unsent News (<span id="unsentCount">0</span>)</h2>
+        <button type="button" class="btn btn-primary btn-xs" id="btnSendLatestReal" title="Fetch full content of all unsent announcements and send to Gmail">
+          ✉ Send Unsent
+        </button>
+      </div>
+      <div id="unsentList" class="news-list"></div>
+    </section>
+
+    <details class="section collapsible" id="sentHistorySection">
+      <summary class="section-summary">
+        <span>Sent History (<span id="sentCount">0</span>)</span>
+        <span class="hint-text">Already emailed</span>
+      </summary>
+      <div class="collapsible-body">
+        <div id="sentList" class="news-list news-list-sent"></div>
+      </div>
+    </details>
+
+    <details class="section collapsible">
+      <summary class="section-summary">
+        <span>Category Filters</span>
+        <span class="hint-text">All enabled</span>
+      </summary>
+      <div class="category-grid" id="categoryFilters">
+        <label class="cat-chip">
+          <input type="checkbox" data-cat="dao_tao" checked />
+          <span>Academic</span>
+        </label>
+        <label class="cat-chip">
+          <input type="checkbox" data-cat="khao_thi" checked />
+          <span>Exam</span>
+        </label>
+        <label class="cat-chip">
+          <input type="checkbox" data-cat="tai_chinh" checked />
+          <span>Finance</span>
+        </label>
+        <label class="cat-chip">
+          <input type="checkbox" data-cat="chung" checked />
+          <span>General</span>
+        </label>
+        <label class="cat-chip">
+          <input type="checkbox" data-cat="dich_vu_sv" checked />
+          <span>Student Svc</span>
+        </label>
+        <label class="cat-chip">
+          <input type="checkbox" data-cat="khac" checked />
+          <span>Other</span>
+        </label>
+      </div>
+    </details>
+
+    <details class="section collapsible">
+      <summary class="section-summary">
+        <span>Email / Webhook Settings</span>
+        <span id="webhookStatus" class="webhook-status">Configured</span>
+      </summary>
+      <div class="collapsible-body">
+        <div class="webhook-row">
+          <input
+            type="url"
+            id="webhookInput"
+            class="input"
+            placeholder="https://script.google.com/macros/s/.../exec"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="button" class="btn btn-primary btn-sm" id="btnSaveWebhook">Save</button>
+        </div>
+        <div class="webhook-meta">
+          <span class="hint-text">Google Apps Script / Discord / n8n</span>
+          <button type="button" class="btn btn-link btn-xs" id="btnTestWebhook">Test Sample</button>
+        </div>
+      </div>
+    </details>
+
+    <footer class="footer">
+      <button type="button" class="btn btn-secondary btn-sm" id="btnTestNotif">Test Notification</button>
+      <button type="button" class="btn btn-danger-outline btn-sm" id="btnResetCache">Reset Seen Cache</button>
+    </footer>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
