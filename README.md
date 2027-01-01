@@ -1,5 +1,7 @@
 # FAP News Notifier (Chrome Extension - Manifest V3)
 
+**English** | [Tiếng Việt](README.vi.md)
+
 Lightweight, zero-dependency Vanilla JS/HTML/CSS Chrome Extension that monitors announcements on **FPT University FAP** (`https://fap.fpt.edu.vn/`), sends desktop notifications, and automatically forwards **full announcement content, inline images, and attachments/folders** straight to your **Email** (ready for Gemini summarization in Gmail).
 
 ## Features
