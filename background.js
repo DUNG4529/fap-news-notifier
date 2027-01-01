@@ -493,10 +493,21 @@ async function enrichItemsWithDetails(preferredTabId, items) {
 
 async function handleNewsScanned(payload, senderTabId = null) {
   const incomingItems = Array.isArray(payload?.items) ? payload.items : [];
+  const detectedEmail = typeof payload?.detectedEmail === 'string' ? payload.detectedEmail.trim() : '';
   const state = await getState();
   const nowIso = payload?.scannedAt || new Date().toISOString();
 
+  // Tự động điền recipientEmail từ trang FAP nếu người dùng chưa tự nhập email khác
+  let settingsChanged = false;
+  if (detectedEmail && !state.settings.recipientEmail) {
+    state.settings.recipientEmail = detectedEmail;
+    settingsChanged = true;
+  }
+
   if (incomingItems.length === 0) {
+    if (settingsChanged) {
+      await chrome.storage.local.set({ settings: state.settings });
+    }
     return { seeded: false, newCount: 0 };
   }
 
@@ -515,12 +526,14 @@ async function handleNewsScanned(payload, senderTabId = null) {
     }));
     const seededIds = seededCache.map((i) => i.id);
 
-    await chrome.storage.local.set({
+    const toSave = {
       hasSeeded: true,
       seenIds: seededIds,
       newsCache: seededCache,
       meta: nextMeta,
-    });
+    };
+    if (settingsChanged) toSave.settings = state.settings;
+    await chrome.storage.local.set(toSave);
 
     return { seeded: true, newCount: 0, total: seededCache.length };
   }
@@ -603,12 +616,14 @@ async function handleNewsScanned(payload, senderTabId = null) {
     sentToEmail: sentEmailSet.has(item.id),
   }));
 
-  await chrome.storage.local.set({
+  const finalSave = {
     seenIds: mergedSeenIds,
     sentEmailIds: nextSentEmailIds,
     newsCache: finalizedCache,
     meta: nextMeta,
-  });
+  };
+  if (settingsChanged) finalSave.settings = state.settings;
+  await chrome.storage.local.set(finalSave);
 
   return {
     seeded: false,

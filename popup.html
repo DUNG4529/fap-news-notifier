@@ -83,43 +83,39 @@
       </div>
     </details>
 
-    <section class="section">
-      <div class="section-head">
-        <h2>Recipient Email</h2>
-        <span class="hint-text">Auto-deliver new FAP posts</span>
-      </div>
-      <div class="webhook-row">
-        <input
-          type="email"
-          id="recipientEmailInput"
-          class="input"
-          placeholder="your.email@gmail.com"
-          autocomplete="email"
-          spellcheck="false"
-        />
-        <button type="button" class="btn btn-primary btn-sm" id="btnSaveEmail">Save</button>
-      </div>
-    </section>
-
     <details class="section collapsible">
       <summary class="section-summary">
         <span>System Settings</span>
-        <span id="webhookStatus" class="webhook-status">Relay active</span>
+        <span id="webhookStatus" class="webhook-status">Auto-detect email</span>
       </summary>
       <div class="collapsible-body">
+        <div class="field-label">Recipient Email (auto-detected from FAP)</div>
+        <div class="webhook-row">
+          <input
+            type="email"
+            id="recipientEmailInput"
+            class="input"
+            placeholder="Auto-detected on FAP login"
+            autocomplete="email"
+            spellcheck="false"
+          />
+          <button type="button" class="btn btn-primary btn-sm" id="btnSaveEmail">Save</button>
+        </div>
+
+        <div class="field-label" style="margin-top:8px;">Custom Webhook URL (optional)</div>
         <div class="webhook-row">
           <input
             type="url"
             id="webhookInput"
             class="input"
-            placeholder="Custom Webhook URL (optional)"
+            placeholder="Default: Built-in Gmail Relay"
             autocomplete="off"
             spellcheck="false"
           />
           <button type="button" class="btn btn-primary btn-sm" id="btnSaveWebhook">Save</button>
         </div>
         <div class="webhook-meta">
-          <span class="hint-text">Default: Built-in Gmail Relay</span>
+          <span class="hint-text">Leave blank to use built-in relay</span>
           <button type="button" class="btn btn-link btn-xs" id="btnTestWebhook">Test Email</button>
         </div>
         <div class="footer system-actions">

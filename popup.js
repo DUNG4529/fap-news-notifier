@@ -294,10 +294,11 @@ async function loadState() {
   };
 
   els.toggleEnabled.checked = currentSettings.enabled;
+  const emailHint = currentSettings.recipientEmail ? ` • ${currentSettings.recipientEmail}` : '';
   els.statusSummary.textContent = currentSettings.enabled
     ? data.hasSeeded
-      ? 'Monitoring for new announcements'
-      : 'Waiting for initial baseline scan'
+      ? `Active${emailHint}`
+      : 'Waiting for initial FAP scan'
     : 'Notifications paused';
 
   els.lastScanText.textContent = formatRelativeTime(data.meta?.lastScanAt);

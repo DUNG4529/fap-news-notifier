@@ -411,6 +411,47 @@
   }
 
   // =========================================================================
+  // 4.2 TỰ ĐỘNG NHẬN DIỆN EMAIL SINH VIÊN TỪ THẺ "Email" TRÊN TRANG CHỦ FAP
+  // =========================================================================
+
+  const EMAIL_REGEX = /\b([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/;
+  const IGNORED_EMAIL_PREFIXES = /^(fap-noreply|feid-noreply|noreply|no-reply|dichvusinhvien|ctsv|qldt|khaothi|support|admin)@/i;
+
+  function extractStudentEmail() {
+    // 1. Ưu tiên tìm thẻ/label đúng chữ "Email" (xuất hiện trên cả 2 giao diện FAP)
+    const nodes = document.querySelectorAll('span, div, p, dt, th, label, small, h5, h6');
+    for (const node of nodes) {
+      if (node.childElementCount > 1) continue;
+      const label = normalizeText(node.textContent).toLowerCase();
+      if (label !== 'email' && label !== 'email:') continue;
+
+      // Tìm email trong phần tử cha gần nhất (tối đa 3 cấp)
+      let box = node.parentElement;
+      for (let depth = 0; depth < 3 && box && box !== document.body; depth++) {
+        const text = normalizeText(box.innerText || box.textContent || '');
+        if (text.length <= 200) {
+          const m = text.match(EMAIL_REGEX);
+          if (m && !IGNORED_EMAIL_PREFIXES.test(m[1])) {
+            return m[1].toLowerCase();
+          }
+        }
+        box = box.parentElement;
+      }
+    }
+
+    // 2. Fallback: tìm email trong khối "THÔNG TIN SINH VIÊN" / header
+    const profileBox = document.querySelector('[class*="student"], [class*="profile"], header');
+    if (profileBox) {
+      const m = (profileBox.innerText || '').match(EMAIL_REGEX);
+      if (m && !IGNORED_EMAIL_PREFIXES.test(m[1])) {
+        return m[1].toLowerCase();
+      }
+    }
+
+    return '';
+  }
+
+  // =========================================================================
   // 4.5 LẤY NỘI DUNG CHI TIẾT BÀI VIẾT (Để gửi kèm trong Email cho Gemini tóm tắt)
   // =========================================================================
 
@@ -487,11 +528,12 @@
   function scanAndReport(force = false) {
     try {
       const items = extractNewsItems();
-      if (items.length === 0) {
+      const detectedEmail = extractStudentEmail();
+      if (items.length === 0 && !detectedEmail) {
         return { ok: true, count: 0, items: [] };
       }
 
-      const signature = items.map((i) => `${i.id}:${i.isUnread ? 1 : 0}:${i.isPinned ? 1 : 0}`).join(',');
+      const signature = `${detectedEmail}|` + items.map((i) => `${i.id}:${i.isUnread ? 1 : 0}:${i.isPinned ? 1 : 0}`).join(',');
       if (!force && signature === lastSentSignature) {
         return { ok: true, count: items.length, items, skipped: true };
       }
@@ -502,6 +544,7 @@
           type: 'NEWS_SCANNED',
           payload: {
             items,
+            detectedEmail,
             pageUrl: location.href,
             scannedAt: new Date().toISOString(),
           },
@@ -513,7 +556,7 @@
         }
       );
 
-      return { ok: true, count: items.length, items };
+      return { ok: true, count: items.length, items, detectedEmail };
     } catch (err) {
       console.warn('[FAP News Notifier] Lỗi khi quét DOM:', err);
       return { ok: false, count: 0, error: String(err) };
