@@ -512,6 +512,8 @@
         continue;
       }
 
+      let added = false;
+
       // 1. Ảnh đã ở dạng data:image/... base64 sẵn trong HTML
       if (rawSrc.startsWith('data:image/')) {
         const key = rawSrc.slice(0, 120);
@@ -524,40 +526,51 @@
             const b64 = compressed.split(',')[1] || '';
             if (b64 && b64.length < 350000) {
               images.push({ alt: alt || 'Announcement image', mimeType: 'image/jpeg', base64: b64, url: '' });
+              added = true;
             }
           }
         } catch {
           // ignore
         }
-        continue;
+      } else {
+        const absUrl = toAbsoluteUrl(rawSrc);
+        if (seen.has(absUrl)) continue;
+        seen.add(absUrl);
+
+        const isFapHosted = /^https:\/\/fap\.fpt\.edu\.vn\//i.test(absUrl);
+        if (isFapHosted) {
+          // Ảnh lưu trên FAP nằm sau Cloudflare/SSO -> tải bằng phiên đang đăng nhập & nén gửi inline (cid:)
+          try {
+            const res = await fetch(absUrl, { credentials: 'include' });
+            if (res.ok) {
+              const blob = await res.blob();
+              if (blob.type.startsWith('image/')) {
+                const compressed = await compressBlobToDataUrl(blob);
+                if (compressed) {
+                  const b64 = compressed.split(',')[1] || '';
+                  if (b64 && b64.length < 350000) {
+                    images.push({ alt: alt || 'Announcement image', mimeType: 'image/jpeg', base64: b64, url: absUrl });
+                    added = true;
+                  }
+                }
+              }
+            }
+          } catch {
+            images.push({ alt: alt || 'Announcement image', url: absUrl });
+            added = true;
+          }
+        } else {
+          // Ảnh host bên ngoài (công khai) -> nhúng thẳng URL
+          images.push({ alt: alt || 'Announcement image', url: absUrl });
+          added = true;
+        }
       }
 
-      const absUrl = toAbsoluteUrl(rawSrc);
-      if (seen.has(absUrl)) continue;
-      seen.add(absUrl);
-
-      const isFapHosted = /^https:\/\/fap\.fpt\.edu\.vn\//i.test(absUrl);
-      if (isFapHosted) {
-        // Ảnh lưu trên FAP nằm sau Cloudflare/SSO -> tải bằng phiên đang đăng nhập & nén gửi inline (cid:)
-        try {
-          const res = await fetch(absUrl, { credentials: 'include' });
-          if (!res.ok) continue;
-          const blob = await res.blob();
-          if (!blob.type.startsWith('image/')) continue;
-          const compressed = await compressBlobToDataUrl(blob);
-          if (compressed) {
-            const b64 = compressed.split(',')[1] || '';
-            if (b64 && b64.length < 350000) {
-              images.push({ alt: alt || 'Announcement image', mimeType: 'image/jpeg', base64: b64, url: absUrl });
-            }
-          }
-        } catch {
-          // Fallback gửi URL nếu không nén được
-          images.push({ alt: alt || 'Announcement image', url: absUrl });
-        }
-      } else {
-        // Ảnh host bên ngoài (công khai) -> nhúng thẳng URL
-        images.push({ alt: alt || 'Announcement image', url: absUrl });
+      // Chèn token [[IMAGE_i]] ngay tại đúng vị trí ảnh gốc trong bài để giữ nguyên bố cục tin
+      if (added) {
+        const imgIndex = images.length - 1;
+        const marker = document.createTextNode(`\n[[IMAGE_${imgIndex}]]\n`);
+        imgEl.replaceWith(marker);
       }
     }
 

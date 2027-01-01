@@ -145,16 +145,19 @@ function doPost(e) {
         .map(getAttachmentMeta)
         .filter(function (a) { return Boolean(a.url); });
 
-      // Embedded images (inline cid: blobs or external public URLs)
+      // Embedded images (inline cid: blobs or external public URLs), preserving original in-article position via [[IMAGE_i]]
       var rawImages = Array.isArray(item.images) ? item.images.slice(0, 4) : [];
-      var imagesHtml = '';
+      var renderedImgMap = {};
+      var imgAltMap = {};
+      var usedImgIndices = {};
+      var leftoverImgs = [];
       var imagePlainLines = [];
 
       if (rawImages.length > 0) {
-        var renderedImgs = [];
         rawImages.forEach(function (img, imgIdx) {
           var alt = String((img && img.alt) || 'Announcement image').slice(0, 120);
           var extUrl = sanitizeExternalUrl(img && img.url);
+          imgAltMap[imgIdx] = alt;
 
           if (img && img.base64 && inlineImageCount < MAX_INLINE_IMAGES_PER_EMAIL) {
             try {
@@ -165,11 +168,10 @@ function doPost(e) {
               var bytes = Utilities.base64Decode(String(img.base64));
               inlineImages[cid] = Utilities.newBlob(bytes, mime, cid + '.jpg');
               inlineImageCount++;
-              renderedImgs.push(
-                '<div style="margin:6px 0;">' +
+              renderedImgMap[imgIdx] =
+                '<div style="margin:10px 0;">' +
                   '<img src="cid:' + cid + '" alt="' + escapeHtml(alt) + '" style="max-width:100%;height:auto;border-radius:6px;border:1px solid #e2e8f0;display:block;" />' +
-                '</div>'
-              );
+                '</div>';
               imagePlainLines.push('- [Embedded Image] ' + alt + (extUrl ? ' (' + extUrl + ')' : ''));
               return;
             } catch (imgErr) {
@@ -178,34 +180,51 @@ function doPost(e) {
           }
 
           if (extUrl) {
-            renderedImgs.push(
-              '<div style="margin:6px 0;">' +
+            renderedImgMap[imgIdx] =
+              '<div style="margin:10px 0;">' +
                 '<a href="' + escapeHtml(extUrl) + '" style="display:block;text-decoration:none;">' +
                   '<img src="' + escapeHtml(extUrl) + '" alt="' + escapeHtml(alt) + '" style="max-width:100%;height:auto;border-radius:6px;border:1px solid #e2e8f0;display:block;" />' +
                 '</a>' +
-              '</div>'
-            );
+              '</div>';
             imagePlainLines.push('- [Image] ' + alt + ': ' + extUrl);
           }
         });
-
-        if (renderedImgs.length > 0) {
-          imagesHtml =
-            '<div style="margin:8px 0 10px;">' +
-              '<div style="font-size:11.5px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.03em;margin-bottom:4px;">' +
-                '🖼️ Images (' + renderedImgs.length + ')' +
-              '</div>' +
-              renderedImgs.join('') +
-            '</div>';
-        }
       }
+
+      // Render HTML body with [[IMAGE_i]] replaced right in its original position
+      var bodyHtml = '';
+      if (content) {
+        var escapedBody = escapeHtml(content).replace(/\[\[IMAGE_(\d+)\]\]/g, function (_m, numStr) {
+          var n = Number(numStr);
+          if (renderedImgMap[n]) {
+            usedImgIndices[n] = true;
+            return '</div>' + renderedImgMap[n] + '<div style="white-space:pre-line;">';
+          }
+          return '';
+        });
+        bodyHtml =
+          '<div style="font-size:13.5px;color:#334155;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:10px 12px;margin-bottom:8px;">' +
+            '<div style="white-space:pre-line;">' + escapedBody + '</div>' +
+          '</div>';
+      }
+
+      // Any remaining images not referenced by a placeholder render cleanly below the body
+      Object.keys(renderedImgMap).forEach(function (k) {
+        if (!usedImgIndices[k]) leftoverImgs.push(renderedImgMap[k]);
+      });
+      var imagesHtml = leftoverImgs.length > 0 ? '<div style="margin:8px 0 10px;">' + leftoverImgs.join('') + '</div>' : '';
+
+      var plainContent = content.replace(/\[\[IMAGE_(\d+)\]\]/g, function (_m, numStr) {
+        var n = Number(numStr);
+        return '[Image: ' + (imgAltMap[n] || 'Announcement image') + ']';
+      });
 
       // Plain text (cleanly structured for Gemini summarization in Gmail)
       plainParts.push(
         (idx + 1) + '. ' + title + '\n' +
         'Category: ' + category + (timestamp ? ' | Date: ' + timestamp : '') + '\n' +
         'Link: ' + url + '\n' +
-        (content ? '\nContent:\n' + content + '\n' : '') +
+        (plainContent ? '\nContent:\n' + plainContent + '\n' : '') +
         (imagePlainLines.length > 0 ? '\nImages:\n' + imagePlainLines.join('\n') + '\n' : '') +
         (attachments.length > 0
           ? '\nAttachments & Folders:\n' +
@@ -258,11 +277,7 @@ function doPost(e) {
           '<h3 style="margin:4px 0 8px;font-size:15px;">' +
             '<a href="' + escapeHtml(url) + '" style="color:#0f172a;text-decoration:none;">' + escapeHtml(title) + '</a>' +
           '</h3>' +
-          (content
-            ? '<div style="font-size:13.5px;color:#334155;white-space:pre-line;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:10px 12px;margin-bottom:8px;">' +
-                escapeHtml(content) +
-              '</div>'
-            : '') +
+          bodyHtml +
           imagesHtml +
           attachHtml +
           '<a href="' + escapeHtml(url) + '" style="font-size:12.5px;color:#f37021;font-weight:600;text-decoration:none;">View on FAP →</a>' +
