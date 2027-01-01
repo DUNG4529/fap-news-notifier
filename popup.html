@@ -83,10 +83,28 @@
       </div>
     </details>
 
+    <section class="section">
+      <div class="section-head">
+        <h2>Recipient Email</h2>
+        <span class="hint-text">Auto-deliver new FAP posts</span>
+      </div>
+      <div class="webhook-row">
+        <input
+          type="email"
+          id="recipientEmailInput"
+          class="input"
+          placeholder="your.email@gmail.com"
+          autocomplete="email"
+          spellcheck="false"
+        />
+        <button type="button" class="btn btn-primary btn-sm" id="btnSaveEmail">Save</button>
+      </div>
+    </section>
+
     <details class="section collapsible">
       <summary class="section-summary">
-        <span>Email / Webhook Settings</span>
-        <span id="webhookStatus" class="webhook-status">Configured</span>
+        <span>System Settings</span>
+        <span id="webhookStatus" class="webhook-status">Relay active</span>
       </summary>
       <div class="collapsible-body">
         <div class="webhook-row">
@@ -94,23 +112,22 @@
             type="url"
             id="webhookInput"
             class="input"
-            placeholder="https://script.google.com/macros/s/.../exec"
+            placeholder="Custom Webhook URL (optional)"
             autocomplete="off"
             spellcheck="false"
           />
           <button type="button" class="btn btn-primary btn-sm" id="btnSaveWebhook">Save</button>
         </div>
         <div class="webhook-meta">
-          <span class="hint-text">Google Apps Script / Discord / n8n</span>
-          <button type="button" class="btn btn-link btn-xs" id="btnTestWebhook">Test Sample</button>
+          <span class="hint-text">Default: Built-in Gmail Relay</span>
+          <button type="button" class="btn btn-link btn-xs" id="btnTestWebhook">Test Email</button>
+        </div>
+        <div class="footer system-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="btnTestNotif">Test Notification</button>
+          <button type="button" class="btn btn-danger-outline btn-sm" id="btnResetCache">Reset Seen Cache</button>
         </div>
       </div>
     </details>
-
-    <footer class="footer">
-      <button type="button" class="btn btn-secondary btn-sm" id="btnTestNotif">Test Notification</button>
-      <button type="button" class="btn btn-danger-outline btn-sm" id="btnResetCache">Reset Seen Cache</button>
-    </footer>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>

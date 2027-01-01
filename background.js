@@ -7,10 +7,12 @@ const FAP_HOME_URL = 'https://fap.fpt.edu.vn/';
 const MAX_CACHE_ITEMS = 150;
 const MAX_SENT_EMAIL_IDS = 300;
 
-const DEFAULT_WEBHOOK_URL = '';
+const DEFAULT_WEBHOOK_URL =
+  'https://script.google.com/macros/s/AKfycbwD7r3_8F4MvZPhiEt_eM5YGyG7RmGGA8WBBjsG9i-Jh26Idd1EG70vIMhfzCnkQTnb/exec';
 
 const DEFAULT_SETTINGS = {
   enabled: true,
+  recipientEmail: '',
   categories: {
     dao_tao: true,
     khao_thi: true,
@@ -210,23 +212,23 @@ chrome.notifications.onClicked.addListener(async (notificationId) => {
 // 3. WEBHOOK DISPATCHER (n8n / Discord / Custom JSON)
 // =========================================================================
 
-function buildWebhookPayload(webhookUrl, items) {
+function buildWebhookPayload(webhookUrl, items, recipientEmail = '') {
   const isDiscord = /^https:\/\/(ptb\.|canary\.)?(discord|discordapp)\.com\/api\/webhooks\//i.test(
     webhookUrl
   );
 
   if (isDiscord) {
     return {
-      content: `📢 **FAP có ${items.length} thông báo mới**`,
+      content: `📢 **FAP has ${items.length} new announcement(s)**`,
       embeds: items.slice(0, 10).map((item) => ({
         title: item.title.slice(0, 256),
         url: item.url || FAP_HOME_URL,
         color: 0xf37021,
         fields: [
-          { name: 'Chuyên mục', value: item.category || 'Thông tin chung', inline: true },
+          { name: 'Category', value: item.category || 'General', inline: true },
           {
-            name: 'Thời gian',
-            value: item.timestamp || (item.isPinned ? 'Ghim' : 'Không có mốc thời gian'),
+            name: 'Time',
+            value: item.timestamp || (item.isPinned ? 'Pinned' : 'No timestamp'),
             inline: true,
           },
         ],
@@ -235,24 +237,33 @@ function buildWebhookPayload(webhookUrl, items) {
     };
   }
 
-  // Mặc định chuẩn JSON cho n8n / Telegram bridge / custom endpoint
   return {
     source: 'fap',
+    recipientEmail: (recipientEmail || '').trim(),
     count: items.length,
     detectedAt: new Date().toISOString(),
     items,
   };
 }
 
-async function sendWebhook(webhookUrl, items) {
+async function sendWebhook(webhookUrl, items, recipientEmail = '') {
   const url = (webhookUrl || '').trim();
   if (!url) return null;
 
   const at = new Date().toISOString();
   const isAppsScript = /^https:\/\/script\.google\.com\/macros\//i.test(url);
 
+  if (isAppsScript && url === DEFAULT_WEBHOOK_URL && !(recipientEmail || '').trim()) {
+    return {
+      ok: false,
+      status: 0,
+      message: 'Please enter your recipient email first',
+      at,
+    };
+  }
+
   try {
-    const payload = buildWebhookPayload(url, items);
+    const payload = buildWebhookPayload(url, items, recipientEmail);
     const response = await fetch(url, {
       method: 'POST',
       redirect: 'follow',
@@ -563,14 +574,21 @@ async function handleNewsScanned(payload, senderTabId = null) {
   const newlySentIds = [];
 
   if (state.settings.enabled && state.settings.webhookUrl && unsentNewItems.length > 0) {
-    const { items: enrichedItems } = await enrichItemsWithDetails(senderTabId, unsentNewItems);
-    const hasAnyContent = enrichedItems.some((i) => Boolean(i.content));
-    if (hasAnyContent) {
-      nextMeta.lastWebhookStatus = await sendWebhook(state.settings.webhookUrl, enrichedItems);
-      if (nextMeta.lastWebhookStatus?.ok) {
-        for (const item of unsentNewItems) {
-          newlySentIds.push(item.id);
-          sentEmailSet.add(item.id);
+    const isDefaultRelay = state.settings.webhookUrl === DEFAULT_WEBHOOK_URL;
+    if (!isDefaultRelay || (state.settings.recipientEmail || '').trim()) {
+      const { items: enrichedItems } = await enrichItemsWithDetails(senderTabId, unsentNewItems);
+      const hasAnyContent = enrichedItems.some((i) => Boolean(i.content));
+      if (hasAnyContent) {
+        nextMeta.lastWebhookStatus = await sendWebhook(
+          state.settings.webhookUrl,
+          enrichedItems,
+          state.settings.recipientEmail
+        );
+        if (nextMeta.lastWebhookStatus?.ok) {
+          for (const item of unsentNewItems) {
+            newlySentIds.push(item.id);
+            sentEmailSet.add(item.id);
+          }
         }
       }
     }
@@ -605,13 +623,14 @@ async function handleNewsScanned(payload, senderTabId = null) {
 
 chrome.runtime.onInstalled.addListener(async () => {
   const state = await getState();
-  if (!state.settings.webhookUrl && DEFAULT_WEBHOOK_URL) {
+  if (DEFAULT_WEBHOOK_URL && !state.settings.webhookUrl) {
     state.settings.webhookUrl = DEFAULT_WEBHOOK_URL;
   }
   await chrome.storage.local.set({
     settings: state.settings,
     hasSeeded: state.hasSeeded,
     seenIds: state.seenIds,
+    sentEmailIds: state.sentEmailIds,
     newsCache: state.newsCache,
     meta: state.meta,
   });
@@ -648,25 +667,27 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'TEST_WEBHOOK') {
-    const url = message.webhookUrl || '';
-    const sampleItems = [
-      {
-        id: 'fn_test_sample',
-        title: '[TEST] Kiểm tra gửi thông báo FAP về Gmail',
-        category: 'Thông tin chung',
-        categoryKey: 'chung',
-        timestamp: new Date().toLocaleDateString('vi-VN'),
-        isPinned: false,
-        isUnread: true,
-        url: FAP_HOME_URL,
-        content: 'Đây là email thử nghiệm từ extension FAP News Notifier. Khi có thông báo mới trên FAP, toàn bộ nội dung chi tiết sẽ được gửi về đây để bạn có thể nhờ Gemini tóm tắt ngay trong Gmail.',
-        attachments: [],
-        detectedAt: new Date().toISOString(),
-      },
-    ];
+    getState().then(async (state) => {
+      const url = (message.webhookUrl || state.settings.webhookUrl || DEFAULT_WEBHOOK_URL).trim();
+      const recipientEmail = (message.recipientEmail ?? state.settings.recipientEmail ?? '').trim();
+      const sampleItems = [
+        {
+          id: 'fn_test_sample',
+          title: '[TEST] FAP News Notifier email delivery check',
+          category: 'Thông tin chung',
+          categoryKey: 'chung',
+          timestamp: new Date().toLocaleDateString('vi-VN'),
+          isPinned: false,
+          isUnread: false,
+          url: FAP_HOME_URL,
+          content:
+            'This is a test email from FAP News Notifier. When new announcements appear on FAP, their full content and attachment links will be delivered here automatically.',
+          attachments: [],
+          detectedAt: new Date().toISOString(),
+        },
+      ];
 
-    sendWebhook(url, sampleItems).then(async (status) => {
-      const state = await getState();
+      const status = await sendWebhook(url, sampleItems, recipientEmail);
       await chrome.storage.local.set({
         meta: { ...state.meta, lastWebhookStatus: status },
       });
@@ -722,7 +743,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           });
           return;
         }
-        const status = await sendWebhook(url, enrichedItems);
+        const recipientEmail = (message.recipientEmail ?? state.settings.recipientEmail ?? '').trim();
+        if (url === DEFAULT_WEBHOOK_URL && !recipientEmail) {
+          sendResponse({ ok: false, error: 'Please enter your recipient email first' });
+          return;
+        }
+        const status = await sendWebhook(url, enrichedItems, recipientEmail);
         const newlySentIds = status?.ok ? enrichedItems.map((i) => i.id) : [];
         const nextSentEmailIds = mergeUniqueIds(newlySentIds, state.sentEmailIds, MAX_SENT_EMAIL_IDS);
         const nextSentSet = new Set(nextSentEmailIds);
@@ -781,7 +807,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           });
           return;
         }
-        const status = await sendWebhook(url, [enriched]);
+        const recipientEmail = (message.recipientEmail ?? state.settings.recipientEmail ?? '').trim();
+        if (url === DEFAULT_WEBHOOK_URL && !recipientEmail) {
+          sendResponse({ ok: false, error: 'Please enter your recipient email first' });
+          return;
+        }
+        const status = await sendWebhook(url, [enriched], recipientEmail);
         const nextSentEmailIds = status?.ok
           ? mergeUniqueIds([itemId], state.sentEmailIds, MAX_SENT_EMAIL_IDS)
           : state.sentEmailIds;

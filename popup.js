@@ -5,10 +5,12 @@
 
 const FAP_HOME_URL = 'https://fap.fpt.edu.vn/';
 
-const DEFAULT_WEBHOOK_URL = '';
+const DEFAULT_WEBHOOK_URL =
+  'https://script.google.com/macros/s/AKfycbwD7r3_8F4MvZPhiEt_eM5YGyG7RmGGA8WBBjsG9i-Jh26Idd1EG70vIMhfzCnkQTnb/exec';
 
 const DEFAULT_SETTINGS = {
   enabled: true,
+  recipientEmail: '',
   categories: {
     dao_tao: true,
     khao_thi: true,
@@ -38,6 +40,8 @@ const els = {
   sentCount: document.getElementById('sentCount'),
   sentList: document.getElementById('sentList'),
   categoryFilters: document.getElementById('categoryFilters'),
+  recipientEmailInput: document.getElementById('recipientEmailInput'),
+  btnSaveEmail: document.getElementById('btnSaveEmail'),
   webhookInput: document.getElementById('webhookInput'),
   webhookStatus: document.getElementById('webhookStatus'),
   btnSaveWebhook: document.getElementById('btnSaveWebhook'),
@@ -156,9 +160,11 @@ function createNewsRow(item) {
     ? 'Already emailed — click to send again'
     : 'Send this announcement (with full content) to Gmail';
   sendBtn.addEventListener('click', async () => {
-    const url = els.webhookInput.value.trim() || currentSettings.webhookUrl;
-    if (!url) {
-      showToast('Please set a Gmail Apps Script / Webhook URL first');
+    const url = els.webhookInput.value.trim() || currentSettings.webhookUrl || DEFAULT_WEBHOOK_URL;
+    const recipientEmail = els.recipientEmailInput.value.trim() || currentSettings.recipientEmail;
+    if (url === DEFAULT_WEBHOOK_URL && !recipientEmail) {
+      showToast('Please enter your Recipient Email first');
+      els.recipientEmailInput.focus();
       return;
     }
     const perm = await requestWebhookOriginPermission(url);
@@ -172,6 +178,7 @@ function createNewsRow(item) {
       type: 'SEND_SINGLE_ITEM_TO_EMAIL',
       itemId: item.id,
       webhookUrl: url,
+      recipientEmail,
     });
     sendBtn.disabled = false;
     sendBtn.textContent = item.sentToEmail ? 'Resend' : 'Send';
@@ -300,8 +307,9 @@ async function loadState() {
     checkbox.checked = currentSettings.categories[key] !== false;
   });
 
-  els.webhookInput.value = currentSettings.webhookUrl || '';
-  renderWebhookStatus(currentSettings.webhookUrl, data.meta?.lastWebhookStatus);
+  els.recipientEmailInput.value = currentSettings.recipientEmail || '';
+  els.webhookInput.value = currentSettings.webhookUrl || DEFAULT_WEBHOOK_URL;
+  renderWebhookStatus(currentSettings.webhookUrl || DEFAULT_WEBHOOK_URL, data.meta?.lastWebhookStatus);
   renderNewsList(data.newsCache || [], data.sentEmailIds || []);
 }
 
@@ -356,11 +364,22 @@ els.categoryFilters.addEventListener('change', async (e) => {
   showToast('Category filter updated');
 });
 
+els.btnSaveEmail.addEventListener('click', async () => {
+  const email = els.recipientEmailInput.value.trim();
+  if (email && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email)) {
+    showToast('Please enter a valid email address');
+    return;
+  }
+  await saveSettings({ recipientEmail: email });
+  showToast(email ? `Recipient saved: ${email}` : 'Recipient email cleared');
+  await loadState();
+});
+
 els.btnSaveWebhook.addEventListener('click', async () => {
   const url = els.webhookInput.value.trim();
   if (!url) {
-    await saveSettings({ webhookUrl: '' });
-    showToast('Webhook URL cleared');
+    await saveSettings({ webhookUrl: DEFAULT_WEBHOOK_URL });
+    showToast('Reset to built-in Gmail relay');
     await loadState();
     return;
   }
@@ -377,9 +396,11 @@ els.btnSaveWebhook.addEventListener('click', async () => {
 });
 
 els.btnTestWebhook.addEventListener('click', async () => {
-  const url = els.webhookInput.value.trim() || currentSettings.webhookUrl;
-  if (!url) {
-    showToast('Please enter a Webhook URL first');
+  const url = els.webhookInput.value.trim() || currentSettings.webhookUrl || DEFAULT_WEBHOOK_URL;
+  const recipientEmail = els.recipientEmailInput.value.trim() || currentSettings.recipientEmail;
+  if (url === DEFAULT_WEBHOOK_URL && !recipientEmail) {
+    showToast('Please enter your Recipient Email first');
+    els.recipientEmailInput.focus();
     return;
   }
 
@@ -390,7 +411,7 @@ els.btnTestWebhook.addEventListener('click', async () => {
   }
 
   els.btnTestWebhook.disabled = true;
-  const res = await sendBgMessage({ type: 'TEST_WEBHOOK', webhookUrl: url });
+  const res = await sendBgMessage({ type: 'TEST_WEBHOOK', webhookUrl: url, recipientEmail });
   els.btnTestWebhook.disabled = false;
   if (res?.ok) {
     showToast(`Sent OK (${res.status?.message || '200'})`);
@@ -401,9 +422,11 @@ els.btnTestWebhook.addEventListener('click', async () => {
 });
 
 els.btnSendLatestReal.addEventListener('click', async () => {
-  const url = els.webhookInput.value.trim() || currentSettings.webhookUrl;
-  if (!url) {
-    showToast('No Gmail Apps Script / Webhook URL set');
+  const url = els.webhookInput.value.trim() || currentSettings.webhookUrl || DEFAULT_WEBHOOK_URL;
+  const recipientEmail = els.recipientEmailInput.value.trim() || currentSettings.recipientEmail;
+  if (url === DEFAULT_WEBHOOK_URL && !recipientEmail) {
+    showToast('Please enter your Recipient Email first');
+    els.recipientEmailInput.focus();
     return;
   }
 
@@ -421,6 +444,7 @@ els.btnSendLatestReal.addEventListener('click', async () => {
     count: countToSend,
     onlyUnsent: true,
     webhookUrl: url,
+    recipientEmail,
   });
   els.btnSendLatestReal.disabled = false;
   if (res?.skippedAll) {

@@ -1,39 +1,47 @@
 /**
- * FAP News Notifier -> Tự động gửi thông báo FAP mới về Gmail
- *
- * Cách cài đặt (1 lần duy nhất, ~1 phút, miễn phí 100%):
- * 1. Truy cập https://script.google.com -> bấm "Dự án mới" (New project).
- * 2. Xóa code mặc định, dán toàn bộ file này vào và nhấn Lưu (Ctrl+S).
- * 3. Bấm "Triển khai" (Deploy) -> "Tùy chọn triển khai mới" (New deployment).
- * 4. Chọn loại: "Ứng dụng web" (Web app):
- *    - Thực thi dưới tên (Execute as): Tôi (Me)
- *    - Người có quyền truy cập (Who has access): Bất kỳ ai (Anyone)
- * 5. Bấm "Triển khai" (Deploy), cấp quyền gửi mail cho chính tài khoản của bạn.
- * 6. Copy "URL ứng dụng web" (dạng https://script.google.com/macros/s/.../exec)
- *    dán vào ô "Gmail / Webhook URL" trong Popup của extension FAP News Notifier -> Lưu -> Test!
+ * FAP News Notifier -> Public/Personal Email Relay (Google Apps Script)
+ * Nhận danh sách tin FAP từ extension và gửi tới địa chỉ email người nhận (recipientEmail).
  */
 
-// Nếu deploy bằng Gmail phụ: điền địa chỉ Gmail chính muốn nhận tin vào đây.
-// Để rỗng '' thì tự gửi về chính Gmail đang deploy script.
-var RECIPIENT_EMAIL = '';
+var FALLBACK_RECIPIENT_EMAIL = '';
+
+function isValidEmail(email) {
+  return typeof email === 'string' && /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email.trim());
+}
+
+function sanitizeFapUrl(url) {
+  var u = String(url || '').trim();
+  if (/^https:\/\/fap\.fpt\.edu\.vn\//i.test(u)) return u;
+  return 'https://fap.fpt.edu.vn/';
+}
 
 function doPost(e) {
   try {
     var raw = e && e.postData && e.postData.contents ? e.postData.contents : '{}';
     var data = JSON.parse(raw);
-    var items = Array.isArray(data.items) ? data.items : [];
 
+    if (data.source !== 'fap') {
+      return jsonResponse({ ok: false, error: 'Invalid source' });
+    }
+
+    var items = Array.isArray(data.items) ? data.items.slice(0, 20) : [];
     if (items.length === 0) {
       return jsonResponse({ ok: true, sent: 0, message: 'No items to send' });
     }
 
-    // Gửi về RECIPIENT_EMAIL (nếu có điền), mặc định gửi về chính Gmail deploy script
-    var recipient = RECIPIENT_EMAIL || Session.getEffectiveUser().getEmail();
-    var nowStr = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'dd/MM/yyyy HH:mm');
+    var requestedEmail = typeof data.recipientEmail === 'string' ? data.recipientEmail.trim() : '';
+    var recipient = isValidEmail(requestedEmail)
+      ? requestedEmail
+      : (FALLBACK_RECIPIENT_EMAIL || Session.getEffectiveUser().getEmail());
 
+    if (!isValidEmail(recipient)) {
+      return jsonResponse({ ok: false, error: 'Missing or invalid recipientEmail' });
+    }
+
+    var nowStr = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'dd/MM/yyyy HH:mm');
     var subject =
       items.length === 1
-        ? '[FAP] ' + items[0].title
+        ? '[FAP] ' + String(items[0].title || 'New announcement').slice(0, 180)
         : '[FAP] ' + items.length + ' thông báo mới (' + nowStr + ')';
 
     var plainParts = [];
@@ -49,14 +57,13 @@ function doPost(e) {
     );
 
     items.forEach(function (item, idx) {
-      var title = item.title || '(Không có tiêu đề)';
-      var category = item.category || 'Thông tin chung';
-      var timestamp = item.timestamp || (item.isPinned ? 'Ghim' : '');
-      var url = item.url || 'https://fap.fpt.edu.vn/';
-      var content = (item.content || '').trim();
-      var attachments = Array.isArray(item.attachments) ? item.attachments : [];
+      var title = String(item.title || '(No title)').slice(0, 300);
+      var category = String(item.category || 'Thông tin chung').slice(0, 80);
+      var timestamp = String(item.timestamp || (item.isPinned ? 'Pinned' : '')).slice(0, 40);
+      var url = sanitizeFapUrl(item.url);
+      var content = String(item.content || '').trim().slice(0, 6000);
+      var attachments = Array.isArray(item.attachments) ? item.attachments.slice(0, 10) : [];
 
-      // Plain text (tối ưu để Gemini trong Gmail đọc và tóm tắt chính xác)
       plainParts.push(
         (idx + 1) + '. ' + title + '\n' +
         'Chuyên mục: ' + category + (timestamp ? ' | Thời gian: ' + timestamp : '') + '\n' +
@@ -67,7 +74,6 @@ function doPost(e) {
           : '')
       );
 
-      // HTML card
       htmlParts.push(
         '<div style="padding:14px 0;' + (idx > 0 ? 'border-top:1px solid #e2e8f0;' : '') + '">' +
           '<div style="margin-bottom:6px;">' +
@@ -75,7 +81,7 @@ function doPost(e) {
               escapeHtml(category) +
             '</span>' +
             (item.isPinned
-              ? '<span style="display:inline-block;background:#fef3c7;color:#b45309;font-size:11px;font-weight:600;padding:2px 8px;border-radius:4px;margin-right:6px;">Ghim</span>'
+              ? '<span style="display:inline-block;background:#fef3c7;color:#b45309;font-size:11px;font-weight:600;padding:2px 8px;border-radius:4px;margin-right:6px;">Pinned</span>'
               : '') +
             (timestamp
               ? '<span style="font-size:12px;color:#64748b;">' + escapeHtml(timestamp) + '</span>'
@@ -90,13 +96,13 @@ function doPost(e) {
               '</div>'
             : '') +
           (attachments.length > 0
-            ? '<div style="font-size:12.5px;margin-bottom:8px;"><strong>Đính kèm:</strong> ' +
+            ? '<div style="font-size:12.5px;margin-bottom:8px;"><strong>Attachments:</strong> ' +
                 attachments.map(function (a) {
-                  return '<a href="' + escapeHtml(a.url) + '" style="color:#2563eb;">' + escapeHtml(a.text || 'Tải tệp') + '</a>';
+                  return '<a href="' + escapeHtml(a.url) + '" style="color:#2563eb;">' + escapeHtml(a.text || 'Download') + '</a>';
                 }).join(' • ') +
               '</div>'
             : '') +
-          '<a href="' + escapeHtml(url) + '" style="font-size:12.5px;color:#f37021;font-weight:600;text-decoration:none;">Xem chi tiết trên FAP →</a>' +
+          '<a href="' + escapeHtml(url) + '" style="font-size:12.5px;color:#f37021;font-weight:600;text-decoration:none;">View on FAP →</a>' +
         '</div>'
       );
     });
