@@ -13,6 +13,10 @@
  *    dán vào ô "Gmail / Webhook URL" trong Popup của extension FAP News Notifier -> Lưu -> Test!
  */
 
+// Nếu deploy bằng Gmail phụ: điền địa chỉ Gmail chính muốn nhận tin vào đây.
+// Để rỗng '' thì tự gửi về chính Gmail đang deploy script.
+var RECIPIENT_EMAIL = '';
+
 function doPost(e) {
   try {
     var raw = e && e.postData && e.postData.contents ? e.postData.contents : '{}';
@@ -23,8 +27,8 @@ function doPost(e) {
       return jsonResponse({ ok: true, sent: 0, message: 'No items to send' });
     }
 
-    // Tự động gửi về chính Gmail của bạn (người deploy script)
-    var recipient = Session.getEffectiveUser().getEmail();
+    // Gửi về RECIPIENT_EMAIL (nếu có điền), mặc định gửi về chính Gmail deploy script
+    var recipient = RECIPIENT_EMAIL || Session.getEffectiveUser().getEmail();
     var nowStr = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'dd/MM/yyyy HH:mm');
 
     var subject =
