@@ -367,12 +367,24 @@ function parseDetailHtmlInWorker(html, pageUrl) {
     }
     if (seenUrls.has(absUrl)) continue;
     if (
-      /\.(pdf|docx?|xlsx?|pptx?|zip|rar)$/i.test(absUrl) ||
-      /download|attachment|drive\.google\.com|docs\.google\.com/i.test(absUrl)
+      /\.(pdf|docx?|xlsx?|pptx?|zip|rar|7z|png|jpe?g)(\?|$)/i.test(absUrl) ||
+      /download|attachment|\/files?\/|storage|blob\.core\.windows\.net|drive\.google\.com|docs\.google\.com|forms\.gle|1drv\.ms|onedrive\.live\.com|sharepoint\.com/i.test(absUrl)
     ) {
       seenUrls.add(absUrl);
-      const linkText = decodeHtmlEntities(match[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
-      attachments.push({ text: linkText || 'Attachment', url: absUrl });
+      const rawText = decodeHtmlEntities(match[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+      const isRawUrl = /^https?:\/\//i.test(rawText) || !rawText || rawText.length > 90;
+      const kind = /drive\.google\.com\/drive\/folders|onedrive\.live\.com|1drv\.ms|sharepoint\.com|\/folders?\//i.test(absUrl)
+        ? 'folder'
+        : /docs\.google\.com\/forms|forms\.gle/i.test(absUrl)
+        ? 'form'
+        : /\.pdf(\?|$)/i.test(absUrl)
+        ? 'pdf'
+        : /\.(zip|rar|7z)(\?|$)/i.test(absUrl)
+        ? 'archive'
+        : 'file';
+      const fallbackLabel =
+        kind === 'folder' ? 'Shared Folder' : kind === 'form' ? 'Google Form' : kind === 'pdf' ? 'PDF Document' : 'Attachment';
+      attachments.push({ kind, text: isRawUrl ? fallbackLabel : rawText, url: absUrl });
     }
   }
 

@@ -484,18 +484,51 @@
         }
       });
 
-      // Gom các link file đính kèm (PDF, DOCX, XLSX, Drive, Google Forms...)
+      // Phân loại & gom toàn bộ tệp đính kèm, thư mục (Drive/OneDrive/SharePoint), Form, link tải FAP
       const attachments = [];
       const seenUrls = new Set();
+
+      const classifyAttachment = (absUrl, rawText) => {
+        const lowerUrl = absUrl.toLowerCase();
+        const isRawUrlText = /^https?:\/\//i.test(rawText) || !rawText || rawText.length > 90;
+        if (/drive\.google\.com\/drive\/folders|onedrive\.live\.com|1drv\.ms|sharepoint\.com|\/folders?\//i.test(lowerUrl)) {
+          return { kind: 'folder', text: isRawUrlText ? 'Shared Folder' : rawText };
+        }
+        if (/docs\.google\.com\/forms|forms\.gle/i.test(lowerUrl)) {
+          return { kind: 'form', text: isRawUrlText ? 'Google Form' : rawText };
+        }
+        if (/docs\.google\.com\/spreadsheets/i.test(lowerUrl)) {
+          return { kind: 'sheet', text: isRawUrlText ? 'Google Sheet' : rawText };
+        }
+        if (/docs\.google\.com\/document/i.test(lowerUrl)) {
+          return { kind: 'doc', text: isRawUrlText ? 'Google Doc' : rawText };
+        }
+        if (/\.pdf(\?|$)/i.test(lowerUrl)) {
+          return { kind: 'pdf', text: isRawUrlText ? 'PDF Document' : rawText };
+        }
+        if (/\.(zip|rar|7z)(\?|$)/i.test(lowerUrl)) {
+          return { kind: 'archive', text: isRawUrlText ? 'Archive File' : rawText };
+        }
+        return { kind: 'file', text: isRawUrlText ? 'Attachment' : rawText };
+      };
+
       clone.querySelectorAll('a[href]').forEach((a) => {
         const href = a.getAttribute('href') || '';
         if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
         const absUrl = toAbsoluteUrl(href);
         if (seenUrls.has(absUrl)) return;
-        if (/\.(pdf|docx?|xlsx?|pptx?|zip|rar)$/i.test(absUrl) || /download|attachment|drive\.google\.com|docs\.google\.com/i.test(absUrl)) {
+        const inAttachBlock = Boolean(a.closest('[class*="attach" i], [class*="file" i], [class*="download" i]'));
+        const matchesUrl =
+          /\.(pdf|docx?|xlsx?|pptx?|zip|rar|7z|png|jpe?g)(\?|$)/i.test(absUrl) ||
+          /download|attachment|\/files?\/|storage|blob\.core\.windows\.net|drive\.google\.com|docs\.google\.com|forms\.gle|1drv\.ms|onedrive\.live\.com|sharepoint\.com/i.test(absUrl);
+
+        if (inAttachBlock || matchesUrl) {
           seenUrls.add(absUrl);
+          const rawLabel = normalizeText(a.textContent);
+          const meta = classifyAttachment(absUrl, rawLabel);
           attachments.push({
-            text: normalizeText(a.textContent) || 'Tệp đính kèm',
+            kind: meta.kind,
+            text: meta.text,
             url: absUrl,
           });
         }

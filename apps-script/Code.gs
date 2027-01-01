@@ -1,9 +1,19 @@
 /**
  * FAP News Notifier -> Public/Personal Email Relay (Google Apps Script)
- * Nhận danh sách tin FAP từ extension và gửi tới địa chỉ email người nhận (recipientEmail).
+ * Receives FAP announcements from the Chrome extension and delivers a clean English digest email
+ * with full article bodies and structured attachments / shared folders.
  */
 
 var FALLBACK_RECIPIENT_EMAIL = '';
+
+var CATEGORY_EN_MAP = {
+  dao_tao: 'Academic',
+  khao_thi: 'Exam',
+  tai_chinh: 'Finance',
+  dich_vu_sv: 'Student Services',
+  chung: 'General',
+  khac: 'Other',
+};
 
 function isValidEmail(email) {
   return typeof email === 'string' && /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email.trim());
@@ -13,6 +23,64 @@ function sanitizeFapUrl(url) {
   var u = String(url || '').trim();
   if (/^https:\/\/fap\.fpt\.edu\.vn\//i.test(u)) return u;
   return 'https://fap.fpt.edu.vn/';
+}
+
+function sanitizeExternalUrl(url) {
+  var u = String(url || '').trim();
+  if (/^https?:\/\//i.test(u)) return u;
+  return '';
+}
+
+function getAttachmentMeta(att) {
+  var kind = String((att && att.kind) || '').toLowerCase();
+  var url = sanitizeExternalUrl(att && att.url);
+  if (!kind && url) {
+    if (/drive\.google\.com\/drive\/folders|onedrive\.live\.com|1drv\.ms|sharepoint\.com|\/folders?\//i.test(url)) {
+      kind = 'folder';
+    } else if (/docs\.google\.com\/forms|forms\.gle/i.test(url)) {
+      kind = 'form';
+    } else if (/docs\.google\.com\/spreadsheets/i.test(url)) {
+      kind = 'sheet';
+    } else if (/docs\.google\.com\/document/i.test(url)) {
+      kind = 'doc';
+    } else if (/\.pdf(\?|$)/i.test(url)) {
+      kind = 'pdf';
+    } else if (/\.(zip|rar|7z)(\?|$)/i.test(url)) {
+      kind = 'archive';
+    } else {
+      kind = 'file';
+    }
+  }
+
+  var iconMap = {
+    folder: '📁',
+    form: '📝',
+    sheet: '📊',
+    doc: '📄',
+    pdf: '📕',
+    archive: '🗜️',
+    file: '📎',
+  };
+  var tagMap = {
+    folder: 'Folder',
+    form: 'Form',
+    sheet: 'Sheet',
+    doc: 'Document',
+    pdf: 'PDF',
+    archive: 'Archive',
+    file: 'File',
+  };
+
+  var rawText = String((att && att.text) || '').trim();
+  var isRawUrl = /^https?:\/\//i.test(rawText) || !rawText || rawText.length > 90;
+  var label = isRawUrl ? (tagMap[kind] || 'Attachment') : rawText;
+
+  return {
+    icon: iconMap[kind] || '📎',
+    tag: tagMap[kind] || 'File',
+    label: label,
+    url: url,
+  };
 }
 
 function doPost(e) {
@@ -42,7 +110,7 @@ function doPost(e) {
     var subject =
       items.length === 1
         ? '[FAP] ' + String(items[0].title || 'New announcement').slice(0, 180)
-        : '[FAP] ' + items.length + ' thông báo mới (' + nowStr + ')';
+        : '[FAP] ' + items.length + ' new announcements (' + nowStr + ')';
 
     var plainParts = [];
     var htmlParts = [];
@@ -50,29 +118,70 @@ function doPost(e) {
     htmlParts.push(
       '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:720px;margin:0 auto;color:#0f172a;line-height:1.55;">' +
         '<div style="background:#f37021;color:#fff;padding:14px 18px;border-radius:8px 8px 0 0;">' +
-        '<h2 style="margin:0;font-size:17px;">📢 Thông báo mới từ hệ thống FAP</h2>' +
-        '<div style="font-size:12px;opacity:0.9;margin-top:4px;">Tổng hợp lúc ' + escapeHtml(nowStr) + ' • ' + items.length + ' tin mới</div>' +
+        '<h2 style="margin:0;font-size:17px;">📢 New FAP Announcements</h2>' +
+        '<div style="font-size:12px;opacity:0.92;margin-top:4px;">Digest generated at ' +
+        escapeHtml(nowStr) +
+        ' • ' +
+        items.length +
+        ' ' +
+        (items.length === 1 ? 'item' : 'items') +
+        '</div>' +
         '</div>' +
         '<div style="border:1px solid #e2e8f0;border-top:none;border-radius:0 0 8px 8px;padding:16px 18px;background:#ffffff;">'
     );
 
     items.forEach(function (item, idx) {
-      var title = String(item.title || '(No title)').slice(0, 300);
-      var category = String(item.category || 'Thông tin chung').slice(0, 80);
+      var title = String(item.title || '(Untitled)').slice(0, 300);
+      var catKey = String(item.categoryKey || '');
+      var category = CATEGORY_EN_MAP[catKey] || String(item.category || 'General').slice(0, 80);
       var timestamp = String(item.timestamp || (item.isPinned ? 'Pinned' : '')).slice(0, 40);
       var url = sanitizeFapUrl(item.url);
       var content = String(item.content || '').trim().slice(0, 6000);
-      var attachments = Array.isArray(item.attachments) ? item.attachments.slice(0, 10) : [];
+      var rawAttachments = Array.isArray(item.attachments) ? item.attachments.slice(0, 12) : [];
+      var attachments = rawAttachments
+        .map(getAttachmentMeta)
+        .filter(function (a) { return Boolean(a.url); });
 
+      // Plain text (cleanly structured for Gemini summarization in Gmail)
       plainParts.push(
         (idx + 1) + '. ' + title + '\n' +
-        'Chuyên mục: ' + category + (timestamp ? ' | Thời gian: ' + timestamp : '') + '\n' +
+        'Category: ' + category + (timestamp ? ' | Date: ' + timestamp : '') + '\n' +
         'Link: ' + url + '\n' +
-        (content ? '\nNội dung:\n' + content + '\n' : '') +
+        (content ? '\nContent:\n' + content + '\n' : '') +
         (attachments.length > 0
-          ? '\nTệp đính kèm:\n' + attachments.map(function (a) { return '- ' + a.text + ': ' + a.url; }).join('\n') + '\n'
+          ? '\nAttachments & Folders:\n' +
+            attachments.map(function (a) {
+              return '- [' + a.tag + '] ' + a.label + ': ' + a.url;
+            }).join('\n') +
+            '\n'
           : '')
       );
+
+      // HTML card
+      var attachHtml = '';
+      if (attachments.length > 0) {
+        attachHtml =
+          '<div style="margin:8px 0 10px;padding:10px 12px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:6px;">' +
+            '<div style="font-size:11.5px;font-weight:700;color:#0369a1;text-transform:uppercase;letter-spacing:0.03em;margin-bottom:6px;">' +
+              'Attachments &amp; Folders (' + attachments.length + ')' +
+            '</div>' +
+            '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">' +
+            attachments.map(function (a) {
+              return (
+                '<tr><td style="padding:3px 0;font-size:12.5px;">' +
+                  '<span style="margin-right:6px;">' + a.icon + '</span>' +
+                  '<span style="display:inline-block;background:#e0f2fe;color:#075985;font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:4px;margin-right:6px;">' +
+                    escapeHtml(a.tag) +
+                  '</span>' +
+                  '<a href="' + escapeHtml(a.url) + '" style="color:#1d4ed8;font-weight:500;text-decoration:none;">' +
+                    escapeHtml(a.label) + ' ↗' +
+                  '</a>' +
+                '</td></tr>'
+              );
+            }).join('') +
+            '</table>' +
+          '</div>';
+      }
 
       htmlParts.push(
         '<div style="padding:14px 0;' + (idx > 0 ? 'border-top:1px solid #e2e8f0;' : '') + '">' +
@@ -95,13 +204,7 @@ function doPost(e) {
                 escapeHtml(content) +
               '</div>'
             : '') +
-          (attachments.length > 0
-            ? '<div style="font-size:12.5px;margin-bottom:8px;"><strong>Attachments:</strong> ' +
-                attachments.map(function (a) {
-                  return '<a href="' + escapeHtml(a.url) + '" style="color:#2563eb;">' + escapeHtml(a.text || 'Download') + '</a>';
-                }).join(' • ') +
-              '</div>'
-            : '') +
+          attachHtml +
           '<a href="' + escapeHtml(url) + '" style="font-size:12.5px;color:#f37021;font-weight:600;text-decoration:none;">View on FAP →</a>' +
         '</div>'
       );
