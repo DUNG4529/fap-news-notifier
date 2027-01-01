@@ -414,23 +414,40 @@ async function fetchNewsDetailDirect(url) {
   }
 }
 
-async function requestDetailsFromTab(tabId, urls) {
+async function ensureContentScriptAndSend(tabId, message) {
   try {
-    const res = await chrome.tabs.sendMessage(tabId, { type: 'FETCH_NEWS_DETAILS', urls });
-    if (res?.ok && Array.isArray(res.details)) return res.details;
+    return await chrome.tabs.sendMessage(tabId, message);
   } catch {
-    // Tab mở trước khi reload extension -> tự động inject lại content.js rồi thử lại (không cần F5!)
     try {
       await chrome.scripting.executeScript({
         target: { tabId },
         files: ['content.js'],
       });
-      const retry = await chrome.tabs.sendMessage(tabId, { type: 'FETCH_NEWS_DETAILS', urls });
-      if (retry?.ok && Array.isArray(retry.details)) return retry.details;
+      return await chrome.tabs.sendMessage(tabId, message);
     } catch {
       return null;
     }
   }
+}
+
+async function detectEmailFromOpenFapTabs() {
+  try {
+    const tabs = await chrome.tabs.query({ url: 'https://fap.fpt.edu.vn/*' });
+    tabs.sort((a, b) => Number(Boolean(b.active)) - Number(Boolean(a.active)));
+    for (const t of tabs) {
+      if (!t.id) continue;
+      const res = await ensureContentScriptAndSend(t.id, { type: 'GET_STUDENT_EMAIL' });
+      if (res?.ok && res.email) return res.email.trim();
+    }
+  } catch {
+    // ignore
+  }
+  return '';
+}
+
+async function requestDetailsFromTab(tabId, urls) {
+  const res = await ensureContentScriptAndSend(tabId, { type: 'FETCH_NEWS_DETAILS', urls });
+  if (res?.ok && Array.isArray(res.details)) return res.details;
   return null;
 }
 
@@ -684,7 +701,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'TEST_WEBHOOK') {
     getState().then(async (state) => {
       const url = (message.webhookUrl || state.settings.webhookUrl || DEFAULT_WEBHOOK_URL).trim();
-      const recipientEmail = (message.recipientEmail ?? state.settings.recipientEmail ?? '').trim();
+      let recipientEmail = (message.recipientEmail ?? state.settings.recipientEmail ?? '').trim();
+      if (url === DEFAULT_WEBHOOK_URL && !recipientEmail) {
+        recipientEmail = await detectEmailFromOpenFapTabs();
+        if (recipientEmail) {
+          state.settings.recipientEmail = recipientEmail;
+          await chrome.storage.local.set({ settings: state.settings });
+        }
+      }
       const sampleItems = [
         {
           id: 'fn_test_sample',
@@ -758,10 +782,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           });
           return;
         }
-        const recipientEmail = (message.recipientEmail ?? state.settings.recipientEmail ?? '').trim();
+        let recipientEmail = (message.recipientEmail ?? state.settings.recipientEmail ?? '').trim();
         if (url === DEFAULT_WEBHOOK_URL && !recipientEmail) {
-          sendResponse({ ok: false, error: 'Please enter your recipient email first' });
-          return;
+          recipientEmail = await detectEmailFromOpenFapTabs();
+          if (recipientEmail) {
+            state.settings.recipientEmail = recipientEmail;
+            await chrome.storage.local.set({ settings: state.settings });
+          } else {
+            sendResponse({ ok: false, error: 'Please open FAP homepage or enter Recipient Email in System Settings' });
+            return;
+          }
         }
         const status = await sendWebhook(url, enrichedItems, recipientEmail);
         const newlySentIds = status?.ok ? enrichedItems.map((i) => i.id) : [];
@@ -822,10 +852,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           });
           return;
         }
-        const recipientEmail = (message.recipientEmail ?? state.settings.recipientEmail ?? '').trim();
+        let recipientEmail = (message.recipientEmail ?? state.settings.recipientEmail ?? '').trim();
         if (url === DEFAULT_WEBHOOK_URL && !recipientEmail) {
-          sendResponse({ ok: false, error: 'Please enter your recipient email first' });
-          return;
+          recipientEmail = await detectEmailFromOpenFapTabs();
+          if (recipientEmail) {
+            state.settings.recipientEmail = recipientEmail;
+            await chrome.storage.local.set({ settings: state.settings });
+          } else {
+            sendResponse({ ok: false, error: 'Please open FAP homepage or enter Recipient Email in System Settings' });
+            return;
+          }
         }
         const status = await sendWebhook(url, [enriched], recipientEmail);
         const nextSentEmailIds = status?.ok
@@ -877,12 +913,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         let totalFound = 0;
         for (const tab of tabs) {
-          try {
-            const res = await chrome.tabs.sendMessage(tab.id, { type: 'SCAN_NOW' });
-            if (res?.count) totalFound += res.count;
-          } catch {
-            // Tab có thể chưa load xong hoặc cần reload
-          }
+          const res = await ensureContentScriptAndSend(tab.id, { type: 'SCAN_NOW' });
+          if (res?.count) totalFound += res.count;
         }
         sendResponse({ ok: true, tabCount: tabs.length, totalFound });
       })

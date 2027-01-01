@@ -162,11 +162,6 @@ function createNewsRow(item) {
   sendBtn.addEventListener('click', async () => {
     const url = els.webhookInput.value.trim() || currentSettings.webhookUrl || DEFAULT_WEBHOOK_URL;
     const recipientEmail = els.recipientEmailInput.value.trim() || currentSettings.recipientEmail;
-    if (url === DEFAULT_WEBHOOK_URL && !recipientEmail) {
-      showToast('Please enter your Recipient Email first');
-      els.recipientEmailInput.focus();
-      return;
-    }
     const perm = await requestWebhookOriginPermission(url);
     if (!perm.ok) {
       showToast(perm.error);
@@ -425,11 +420,6 @@ els.btnTestWebhook.addEventListener('click', async () => {
 els.btnSendLatestReal.addEventListener('click', async () => {
   const url = els.webhookInput.value.trim() || currentSettings.webhookUrl || DEFAULT_WEBHOOK_URL;
   const recipientEmail = els.recipientEmailInput.value.trim() || currentSettings.recipientEmail;
-  if (url === DEFAULT_WEBHOOK_URL && !recipientEmail) {
-    showToast('Please enter your Recipient Email first');
-    els.recipientEmailInput.focus();
-    return;
-  }
 
   const perm = await requestWebhookOriginPermission(url);
   if (!perm.ok) {

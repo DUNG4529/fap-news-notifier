@@ -602,6 +602,11 @@
       return true;
     }
 
+    if (message?.type === 'GET_STUDENT_EMAIL') {
+      sendResponse({ ok: true, email: extractStudentEmail() });
+      return true;
+    }
+
     if (message?.type === 'FETCH_NEWS_DETAILS') {
       const urls = Array.isArray(message.urls) ? message.urls.slice(0, 20) : [];
       // Tải theo đợt 3 bài/lần để tránh Cloudflare rate-limit khi Send All 10 bài
