@@ -1,79 +1,48 @@
-<div align="center">
+# FAP News Notifier (Chrome Extension - Manifest V3)
 
-<img src="icons/icon128.png" alt="FAP News Notifier" width="76" height="76" />
+[English](README.md) | **Tiếng Việt**
 
-# FAP News Notifier
+Chrome Extension nhẹ, viết thuần Vanilla JS/HTML/CSS (không cần build) giúp tự động theo dõi thông báo mới trên hệ thống **FAP Đại học FPT** (`https://fap.fpt.edu.vn/`), hiển thị thông báo Windows/Chrome và tự động gửi **đầy đủ nội dung bài viết, ảnh đúng vị trí gốc và tệp/thư mục đính kèm** về thẳng **Email** của bạn (sẵn sàng để Gemini trong Gmail tóm tắt).
 
-**Không còn bỏ lỡ thông báo FAP Đại học FPT — nhận cảnh báo tức thì và bản tin gọn đẹp ngay trong Gmail.**
+## Tính năng chính
+- **0 bước cấu hình (Zero-Configuration):** Chỉ cần cài extension và đăng nhập FAP — hệ thống **tự động nhận diện email sinh viên** ngay trên trang chủ FAP và gửi tin mới về hộp thư qua Gmail relay tích hợp sẵn.
+- **Hỗ trợ cả giao diện FAP mới & FAP cũ:** Hoạt động tốt trên trang chủ `https://fap.fpt.edu.vn/` (*Tin tức mới nhất / Latest news*), bảng `/News`, và giao diện cổ điển `Student.aspx` / `CmsFAP/News.aspx`.
+- **Trích xuất trọn vẹn nội dung, ảnh & đính kèm:**
+  - Tự tải đầy đủ nội dung chi tiết bài viết bằng chính phiên đăng nhập FAP đang mở (không dùng `fetch` ép đăng nhập ngầm).
+  - Tự trích xuất ảnh trong bài (kể cả poster/lịch thi nằm sau Cloudflare/SSO của FAP) và hiển thị **đúng vị trí gốc giữa các đoạn văn** trong email.
+  - Tách riêng khung **Attachments & Folders** gọn gàng theo loại (`📁 Folder`, `📝 Form`, `📕 PDF`, `📊 Sheet`, `📄 Document`, `🗜️ Archive`, `📎 File`).
+- **Bộ nhớ cờ đã gửi thông minh (`sentEmailIds`):**
+  - Tách rõ **Unsent News** (vạch cam) và mục thu gọn **Sent History** (vạch xanh lá, ẩn mặc định).
+  - Tuyệt đối không gửi trùng tin đã gửi; tin bị lỗi mạng sẽ giữ nguyên trạng thái chưa gửi để tự thử lại.
+  - Hỗ trợ nút **Send Unsent** (tôn trọng bộ lọc chuyên mục) và nút **Send / Resend** riêng cho từng tin.
+- **Bộ lọc chuyên mục trực tiếp (Live Category Filters):** Thu gọn mặc định (tick sẵn tất cả) gồm *Academic, Exam, Finance, General, Student Services, Other* — lọc tức thì cả danh sách **Unsent News** lẫn **Sent History**.
 
-[![Latest Release](https://img.shields.io/github/v/release/DUNG4529/fap-news-notifier?color=F37021&style=flat-square)](https://github.com/DUNG4529/fap-news-notifier/releases/latest)
-[![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](https://developer.chrome.com/docs/extensions/mv3/intro/)
-[![Edge Compatible](https://img.shields.io/badge/Edge-Compatible-0078D7?style=flat-square&logo=microsoftedge&logoColor=white)](https://github.com/DUNG4529/fap-news-notifier/releases/latest)
-[![License: MIT](https://img.shields.io/badge/License-MIT-16a34a?style=flat-square)](LICENSE)
-
-[English](README.md) · **Tiếng Việt**
-
-[Tải bản ZIP mới nhất](https://github.com/DUNG4529/fap-news-notifier/releases/latest) · [Cài đặt nhanh](#-cài-đặt-nhanh) · [Tính năng](#-tính-năng-nổi-bật) · [Tự host Relay](#-tự-chạy-email-relay-riêng-tùy-chọn)
-
-</div>
-
----
-
-## ✨ Tính năng nổi bật
-
-| Tính năng | Trải nghiệm thực tế |
-| :--- | :--- |
-| **Thông báo tức thì** | Hiện thông báo nổi trên Chrome/Windows ngay khi có tin mới lúc bạn mở FAP. |
-| **Bản tin Email gọn đẹp** | Gửi đầy đủ nội dung bài viết, ảnh đúng thứ tự gốc và danh sách tệp/thư mục đính kèm — tiện đọc trên điện thoại hoặc nhờ Gemini trong Gmail tóm tắt. |
-| **Không gửi trùng** | Tách rõ **Unsent News** và mục thu gọn **Sent History**, hỗ trợ bấm **Send Unsent** hoặc **Send / Resend** từng bài bất cứ lúc nào. |
-| **Lọc chuyên mục trực tiếp** | Bật/tắt Đào tạo, Khảo thí, Tài chính, Chung, Dịch vụ SV, Khác — lọc ngay cả thông báo lẫn danh sách trong popup. |
-| **Cài xong dùng ngay** | Hỗ trợ cả giao diện FAP mới và cũ — tự nhận địa chỉ email hiển thị trên trang chủ FAP, vẫn cho phép đổi email hoặc webhook riêng trong *System Settings*. |
-
----
-
-## 🚀 Cài đặt nhanh
-
-> Chạy mượt trên **Google Chrome**, **Microsoft Edge**, **Brave** và các trình duyệt nhân Chromium.
-
-1. Tải file `fap-news-notifier-*.zip` mới nhất tại [**Releases**](https://github.com/DUNG4529/fap-news-notifier/releases/latest) và giải nén.
-2. Mở `chrome://extensions/` (hoặc `edge://extensions/`).
+## Cài đặt nhanh (20 giây — không cần Git)
+1. Tải file `fap-news-notifier-*.zip` mới nhất tại [**GitHub Releases**](https://github.com/DUNG4529/fap-news-notifier/releases/latest) và giải nén ra một thư mục.
+2. Mở Chrome (hoặc Edge) và truy cập `chrome://extensions/`.
 3. Bật **Developer mode** (Chế độ dành cho nhà phát triển) ở góc trên bên phải.
 4. Nhấn **Load unpacked** (Tải tiện ích đã giải nén) và chọn thư mục vừa giải nén.
-5. Ghim **FAP News Notifier** lên thanh công cụ và đăng nhập FAP như bình thường — thế là xong!
+5. Ghim icon **FAP News Notifier** lên thanh công cụ và đăng nhập `https://fap.fpt.edu.vn/` — email sinh viên sẽ tự động được nhận diện và các tin mới sẽ tự gửi về Gmail!
 
----
+## Điều khiển thủ công & Cài đặt
+- **Scan now:** Quét lại ngay lập tức các tab FAP đang mở.
+- **Send Unsent / Send / Resend:** Chủ động gửi các tin chưa gửi hoặc gửi lại một bài cụ thể từ **Sent History**.
+- **▸ Category Filters:** Bật/tắt các chuyên mục muốn hiển thị và nhận thông báo/email.
+- **▸ System Settings:**
+  - Đổi **Recipient Email** nếu bạn muốn gửi thông báo sang một địa chỉ email khác.
+  - Tùy chọn **Custom Webhook URL** (tự dùng Google Apps Script riêng, Discord Webhook hoặc n8n).
+  - Các nút tiện ích: **Test Email**, **Test Notification**, và **Reset Seen Cache**.
 
-## ⚙️ Thao tác & Cài đặt
+## Tự host Email Relay riêng (Tùy chọn)
+Extension có sẵn Gmail relay dùng chung miễn phí (theo hạn mức gửi/ngày của Google). Nếu bạn muốn tự chạy relay riêng cho cá nhân hoặc lớp học:
+1. Mở [script.google.com](https://script.google.com) → tạo **Dự án mới (New project)**.
+2. Copy toàn bộ mã trong [`apps-script/Code.gs`](apps-script/Code.gs) dán vào và lưu (`Ctrl+S`).
+3. Bấm **Triển khai (Deploy)** → **Tùy chọn triển khai mới (New deployment)** → chọn **Ứng dụng web (Web app)** (`Thực thi dưới tên: Tôi`, `Người có quyền truy cập: Bất kỳ ai`).
+4. Copy URL `/exec` dán vào **▸ System Settings** → **Custom Webhook URL** → bấm **Save**.
 
-- **Scan now** — Quét lại ngay thông báo từ tab FAP đang mở.
-- **Unsent News / Sent History** — Tin chưa gửi nằm gọn ở trên; mở *Sent History* khi cần xem lại hoặc gửi lại tin cũ.
-- **Category Filters** *(mặc định thu gọn)* — Bật sẵn tất cả chuyên mục; bấm mở để lọc theo nhu cầu.
-- **System Settings** *(mặc định thu gọn)* — Đổi email người nhận, dán Webhook URL riêng (Apps Script / Discord / n8n), test thông báo/email hoặc xóa cache cục bộ.
+## Kiểm tra & Debug
+- Mở trang FAP, bấm `F12` → tab **Console** → gõ `__fapNewsDebug()` để xem các tin extension vừa quét được.
+- Vào `chrome://extensions/` → bấm **Inspect views: service worker** để xem log chạy ngầm.
 
----
-
-## 🔧 Tự chạy Email Relay riêng (Tùy chọn)
-
-<details>
-<summary>Bấm để xem hướng dẫn cài Google Apps Script trong 1 phút</summary>
-
-Mặc định tiện ích dùng chung một relay miễn phí. Nếu bạn muốn tự dùng tài khoản gửi thư riêng:
-
-1. Mở [script.google.com](https://script.google.com) → **Dự án mới (New project)**.
-2. Copy mã trong [`apps-script/Code.gs`](apps-script/Code.gs) dán vào và lưu (`Ctrl+S`).
-3. Bấm **Triển khai (Deploy)** → **Tùy chọn triển khai mới** → chọn **Ứng dụng web (Web app)**:
-   - **Thực thi dưới tên:** `Tôi`
-   - **Người có quyền truy cập:** `Bất kỳ ai`
-4. Dán link `/exec` vào **▸ System Settings → Custom Webhook URL** và nhấn **Save**.
-
-</details>
-
----
-
-## 📌 Lưu ý
-
-Đây là tiện ích không chính thức do sinh viên tự làm nhằm hỗ trợ học tập, không trực thuộc Đại học FPT. Tiện ích chạy cục bộ trên trình duyệt, chỉ đọc thông báo trên trang FAP mà chính bạn mở và không bao giờ truy cập hay lưu mật khẩu của bạn.
-
-## 📄 Giấy phép
-
-Phát hành theo giấy phép [MIT](LICENSE).
+## Giấy phép
+[MIT](LICENSE)
