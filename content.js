@@ -452,16 +452,125 @@
   }
 
   // =========================================================================
-  // 4.5 LẤY NỘI DUNG CHI TIẾT BÀI VIẾT (Để gửi kèm trong Email cho Gemini tóm tắt)
+  // 4.5 LẤY NỘI DUNG CHI TIẾT BÀI VIẾT + ĐÍNH KÈM + ẢNH (Để gửi kèm trong Email)
   // =========================================================================
+
+  const SKIP_IMG_REGEX = /logo|avatar|icon|emoji|favicon|pixel|tracking|spinner|loading/i;
+
+  function compressBlobToDataUrl(blob, maxWidth = 960, quality = 0.78) {
+    return new Promise((resolve) => {
+      try {
+        const objUrl = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(objUrl);
+          // Bỏ qua ảnh quá nhỏ (icon trang trí)
+          if (img.naturalWidth < 48 && img.naturalHeight < 48) {
+            resolve(null);
+            return;
+          }
+          const scale = img.naturalWidth > maxWidth ? maxWidth / img.naturalWidth : 1;
+          const w = Math.max(1, Math.round(img.naturalWidth * scale));
+          const h = Math.max(1, Math.round(img.naturalHeight * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(null);
+            return;
+          }
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          resolve(dataUrl);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objUrl);
+          resolve(null);
+        };
+        img.src = objUrl;
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  async function extractArticleImages(clone, maxImages = 4) {
+    const images = [];
+    const seen = new Set();
+    const imgNodes = Array.from(clone.querySelectorAll('img[src]'));
+
+    for (const imgEl of imgNodes) {
+      if (images.length >= maxImages) break;
+      const rawSrc = (imgEl.getAttribute('src') || '').trim();
+      if (!rawSrc || rawSrc.startsWith('blob:')) continue;
+      const alt = normalizeText(imgEl.getAttribute('alt') || '');
+      const cls = String(imgEl.className || '');
+      if (SKIP_IMG_REGEX.test(cls) || (!rawSrc.startsWith('data:') && SKIP_IMG_REGEX.test(rawSrc))) {
+        continue;
+      }
+
+      // 1. Ảnh đã ở dạng data:image/... base64 sẵn trong HTML
+      if (rawSrc.startsWith('data:image/')) {
+        const key = rawSrc.slice(0, 120);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        try {
+          const blob = await (await fetch(rawSrc)).blob();
+          const compressed = await compressBlobToDataUrl(blob);
+          if (compressed) {
+            const b64 = compressed.split(',')[1] || '';
+            if (b64 && b64.length < 350000) {
+              images.push({ alt: alt || 'Announcement image', mimeType: 'image/jpeg', base64: b64, url: '' });
+            }
+          }
+        } catch {
+          // ignore
+        }
+        continue;
+      }
+
+      const absUrl = toAbsoluteUrl(rawSrc);
+      if (seen.has(absUrl)) continue;
+      seen.add(absUrl);
+
+      const isFapHosted = /^https:\/\/fap\.fpt\.edu\.vn\//i.test(absUrl);
+      if (isFapHosted) {
+        // Ảnh lưu trên FAP nằm sau Cloudflare/SSO -> tải bằng phiên đang đăng nhập & nén gửi inline (cid:)
+        try {
+          const res = await fetch(absUrl, { credentials: 'include' });
+          if (!res.ok) continue;
+          const blob = await res.blob();
+          if (!blob.type.startsWith('image/')) continue;
+          const compressed = await compressBlobToDataUrl(blob);
+          if (compressed) {
+            const b64 = compressed.split(',')[1] || '';
+            if (b64 && b64.length < 350000) {
+              images.push({ alt: alt || 'Announcement image', mimeType: 'image/jpeg', base64: b64, url: absUrl });
+            }
+          }
+        } catch {
+          // Fallback gửi URL nếu không nén được
+          images.push({ alt: alt || 'Announcement image', url: absUrl });
+        }
+      } else {
+        // Ảnh host bên ngoài (công khai) -> nhúng thẳng URL
+        images.push({ alt: alt || 'Announcement image', url: absUrl });
+      }
+    }
+
+    return images;
+  }
 
   async function fetchNewsDetailContent(url) {
     if (!url || !/\/News\/Detail\/|NewsDetail\.aspx/i.test(url)) {
-      return { content: '', attachments: [] };
+      return { content: '', attachments: [], images: [] };
     }
     try {
       const res = await fetch(url, { credentials: 'include' });
-      if (!res.ok) return { content: '', attachments: [] };
+      if (!res.ok) return { content: '', attachments: [], images: [] };
       const html = await res.text();
       const doc = new DOMParser().parseFromString(html, 'text/html');
 
@@ -471,7 +580,7 @@
           '#ctl00_mainContent_divContent, .fap-news-detail, .news-detail, article, main .card-body, .card-body, main'
         ) || doc.body;
 
-      if (!mainContainer) return { content: '', attachments: [] };
+      if (!mainContainer) return { content: '', attachments: [], images: [] };
 
       const clone = mainContainer.cloneNode(true);
       clone.querySelectorAll('script, style, nav, header, footer, aside, button, .breadcrumb').forEach((n) => n.remove());
@@ -483,6 +592,9 @@
           a.remove();
         }
       });
+
+      // Trích xuất ảnh trong bài viết (kể cả ảnh lưu sau SSO/Cloudflare của FAP)
+      const images = await extractArticleImages(clone, 4);
 
       // Phân loại & gom toàn bộ tệp đính kèm, thư mục (Drive/OneDrive/SharePoint), Form, link tải FAP
       const attachments = [];
@@ -548,9 +660,9 @@
         .join('\n')
         .slice(0, 6000);
 
-      return { content: text, attachments };
+      return { content: text, attachments, images };
     } catch {
-      return { content: '', attachments: [] };
+      return { content: '', attachments: [], images: [] };
     }
   }
 

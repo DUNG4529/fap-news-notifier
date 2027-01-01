@@ -1,7 +1,7 @@
 /**
  * FAP News Notifier -> Public/Personal Email Relay (Google Apps Script)
  * Receives FAP announcements from the Chrome extension and delivers a clean English digest email
- * with full article bodies and structured attachments / shared folders.
+ * with full article bodies, embedded inline images (cid:), and structured attachments / shared folders.
  */
 
 var FALLBACK_RECIPIENT_EMAIL = '';
@@ -114,6 +114,9 @@ function doPost(e) {
 
     var plainParts = [];
     var htmlParts = [];
+    var inlineImages = {};
+    var inlineImageCount = 0;
+    var MAX_INLINE_IMAGES_PER_EMAIL = 12;
 
     htmlParts.push(
       '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:720px;margin:0 auto;color:#0f172a;line-height:1.55;">' +
@@ -142,12 +145,68 @@ function doPost(e) {
         .map(getAttachmentMeta)
         .filter(function (a) { return Boolean(a.url); });
 
+      // Embedded images (inline cid: blobs or external public URLs)
+      var rawImages = Array.isArray(item.images) ? item.images.slice(0, 4) : [];
+      var imagesHtml = '';
+      var imagePlainLines = [];
+
+      if (rawImages.length > 0) {
+        var renderedImgs = [];
+        rawImages.forEach(function (img, imgIdx) {
+          var alt = String((img && img.alt) || 'Announcement image').slice(0, 120);
+          var extUrl = sanitizeExternalUrl(img && img.url);
+
+          if (img && img.base64 && inlineImageCount < MAX_INLINE_IMAGES_PER_EMAIL) {
+            try {
+              var mime = /^image\/(jpeg|jpg|png|gif|webp)$/i.test(String(img.mimeType || ''))
+                ? String(img.mimeType)
+                : 'image/jpeg';
+              var cid = 'fap_img_' + idx + '_' + imgIdx;
+              var bytes = Utilities.base64Decode(String(img.base64));
+              inlineImages[cid] = Utilities.newBlob(bytes, mime, cid + '.jpg');
+              inlineImageCount++;
+              renderedImgs.push(
+                '<div style="margin:6px 0;">' +
+                  '<img src="cid:' + cid + '" alt="' + escapeHtml(alt) + '" style="max-width:100%;height:auto;border-radius:6px;border:1px solid #e2e8f0;display:block;" />' +
+                '</div>'
+              );
+              imagePlainLines.push('- [Embedded Image] ' + alt + (extUrl ? ' (' + extUrl + ')' : ''));
+              return;
+            } catch (imgErr) {
+              // Fall back to URL if blob decode fails
+            }
+          }
+
+          if (extUrl) {
+            renderedImgs.push(
+              '<div style="margin:6px 0;">' +
+                '<a href="' + escapeHtml(extUrl) + '" style="display:block;text-decoration:none;">' +
+                  '<img src="' + escapeHtml(extUrl) + '" alt="' + escapeHtml(alt) + '" style="max-width:100%;height:auto;border-radius:6px;border:1px solid #e2e8f0;display:block;" />' +
+                '</a>' +
+              '</div>'
+            );
+            imagePlainLines.push('- [Image] ' + alt + ': ' + extUrl);
+          }
+        });
+
+        if (renderedImgs.length > 0) {
+          imagesHtml =
+            '<div style="margin:8px 0 10px;">' +
+              '<div style="font-size:11.5px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.03em;margin-bottom:4px;">' +
+                '🖼️ Images (' + renderedImgs.length + ')' +
+              '</div>' +
+              renderedImgs.join('') +
+            '</div>';
+        }
+      }
+
       // Plain text (cleanly structured for Gemini summarization in Gmail)
       plainParts.push(
         (idx + 1) + '. ' + title + '\n' +
         'Category: ' + category + (timestamp ? ' | Date: ' + timestamp : '') + '\n' +
         'Link: ' + url + '\n' +
         (content ? '\nContent:\n' + content + '\n' : '') +
+        (imagePlainLines.length > 0 ? '\nImages:\n' + imagePlainLines.join('\n') + '\n' : '') +
         (attachments.length > 0
           ? '\nAttachments & Folders:\n' +
             attachments.map(function (a) {
@@ -157,7 +216,7 @@ function doPost(e) {
           : '')
       );
 
-      // HTML card
+      // Attachments & Folders card
       var attachHtml = '';
       if (attachments.length > 0) {
         attachHtml =
@@ -204,6 +263,7 @@ function doPost(e) {
                 escapeHtml(content) +
               '</div>'
             : '') +
+          imagesHtml +
           attachHtml +
           '<a href="' + escapeHtml(url) + '" style="font-size:12.5px;color:#f37021;font-weight:600;text-decoration:none;">View on FAP →</a>' +
         '</div>'
@@ -212,15 +272,20 @@ function doPost(e) {
 
     htmlParts.push('</div></div>');
 
-    MailApp.sendEmail({
+    var mailOptions = {
       to: recipient,
       subject: subject,
       body: plainParts.join('\n----------------------------------------\n\n'),
       htmlBody: htmlParts.join(''),
       name: 'FAP News Notifier',
-    });
+    };
+    if (inlineImageCount > 0) {
+      mailOptions.inlineImages = inlineImages;
+    }
 
-    return jsonResponse({ ok: true, sent: items.length, to: recipient });
+    MailApp.sendEmail(mailOptions);
+
+    return jsonResponse({ ok: true, sent: items.length, images: inlineImageCount, to: recipient });
   } catch (err) {
     return jsonResponse({ ok: false, error: String(err) });
   }

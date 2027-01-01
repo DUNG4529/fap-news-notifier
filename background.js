@@ -496,11 +496,12 @@ async function enrichItemsWithDetails(preferredTabId, items) {
   const enriched = await Promise.all(
     targetItems.map(async (item, idx) => {
       const tabDetail = fromTab && fromTab[idx];
-      if (tabDetail && tabDetail.content) {
+      if (tabDetail && (tabDetail.content || (tabDetail.images && tabDetail.images.length > 0))) {
         return {
           ...item,
-          content: tabDetail.content,
+          content: tabDetail.content || '',
           attachments: Array.isArray(tabDetail.attachments) ? tabDetail.attachments : [],
+          images: Array.isArray(tabDetail.images) ? tabDetail.images : [],
         };
       }
       const direct = await fetchNewsDetailDirect(item.url);
@@ -509,6 +510,7 @@ async function enrichItemsWithDetails(preferredTabId, items) {
         ...item,
         content: direct.content || '',
         attachments: Array.isArray(direct.attachments) ? direct.attachments : [],
+        images: Array.isArray(direct.images) ? direct.images : [],
       };
     })
   );
@@ -784,7 +786,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
 
         const { items: enrichedItems, authExpired } = await enrichItemsWithDetails(fapTabId, targetItems);
-        const hasContentCount = enrichedItems.filter((i) => Boolean(i.content)).length;
+        const hasContentCount = enrichedItems.filter(
+          (i) => Boolean(i.content || (Array.isArray(i.images) && i.images.length > 0))
+        ).length;
         if (hasContentCount === 0) {
           sendResponse({
             ok: false,
@@ -855,7 +859,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
 
         const { items: [enriched], authExpired } = await enrichItemsWithDetails(fapTabId, [target]);
-        if (!enriched?.content) {
+        const hasBodyOrImages = Boolean(
+          enriched?.content || (Array.isArray(enriched?.images) && enriched.images.length > 0)
+        );
+        if (!hasBodyOrImages) {
           sendResponse({
             ok: false,
             error: authExpired
