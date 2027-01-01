@@ -39,6 +39,7 @@ const els = {
   unsentList: document.getElementById('unsentList'),
   sentCount: document.getElementById('sentCount'),
   sentList: document.getElementById('sentList'),
+  categorySummary: document.getElementById('categorySummary'),
   categoryFilters: document.getElementById('categoryFilters'),
   recipientEmailInput: document.getElementById('recipientEmailInput'),
   btnSaveEmail: document.getElementById('btnSaveEmail'),
@@ -192,7 +193,7 @@ function createNewsRow(item) {
 
 function renderNewsList(newsCache, sentEmailIds = []) {
   const sentSet = new Set(sentEmailIds);
-  const sorted = [...(newsCache || [])]
+  const allSorted = [...(newsCache || [])]
     .map((item) => ({
       ...item,
       sentToEmail: Boolean(item.sentToEmail || sentSet.has(item.id)),
@@ -205,13 +206,19 @@ function renderNewsList(newsCache, sentEmailIds = []) {
       return String(b.detectedAt || '').localeCompare(String(a.detectedAt || ''));
     });
 
-  const unsentItems = sorted.filter((i) => !i.sentToEmail).slice(0, 10);
-  const sentItems = sorted.filter((i) => i.sentToEmail).slice(0, 20);
+  // Lọc cả Unsent News lẫn Sent History theo các Category Filters đang bật
+  const filtered = allSorted.filter((item) => {
+    const key = item.categoryKey || 'khac';
+    return currentSettings.categories[key] !== false;
+  });
+
+  const unsentItems = filtered.filter((i) => !i.sentToEmail).slice(0, 10);
+  const sentItems = filtered.filter((i) => i.sentToEmail).slice(0, 20);
 
   els.unsentCount.textContent = String(unsentItems.length);
   els.sentCount.textContent = String(sentItems.length);
 
-  if (sorted.length === 0) {
+  if (allSorted.length === 0) {
     els.btnSendLatestReal.textContent = '✉ Send Unsent';
     els.btnSendLatestReal.disabled = true;
   } else if (unsentItems.length === 0) {
@@ -224,11 +231,16 @@ function renderNewsList(newsCache, sentEmailIds = []) {
 
   // Render Unsent list
   els.unsentList.textContent = '';
-  if (sorted.length === 0) {
+  if (allSorted.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
     empty.textContent = 'No news captured yet. Open https://fap.fpt.edu.vn/ to scan automatically.';
     els.unsentList.appendChild(empty);
+  } else if (filtered.length === 0) {
+    const emptyFilter = document.createElement('div');
+    emptyFilter.className = 'empty-state';
+    emptyFilter.textContent = 'No announcements match the selected category filters.';
+    els.unsentList.appendChild(emptyFilter);
   } else if (unsentItems.length === 0) {
     const caughtUp = document.createElement('div');
     caughtUp.className = 'empty-state caught-up';
@@ -245,7 +257,10 @@ function renderNewsList(newsCache, sentEmailIds = []) {
   if (sentItems.length === 0) {
     const emptySent = document.createElement('div');
     emptySent.className = 'empty-state';
-    emptySent.textContent = 'No emailed announcements yet.';
+    emptySent.textContent =
+      allSorted.length > 0 && filtered.length === 0
+        ? 'No sent items match the selected category filters.'
+        : 'No emailed announcements yet.';
     els.sentList.appendChild(emptySent);
   } else {
     for (const item of sentItems) {
@@ -298,10 +313,20 @@ async function loadState() {
 
   els.lastScanText.textContent = formatRelativeTime(data.meta?.lastScanAt);
 
-  els.categoryFilters.querySelectorAll('input[data-cat]').forEach((checkbox) => {
+  let enabledCatCount = 0;
+  const catInputs = els.categoryFilters.querySelectorAll('input[data-cat]');
+  catInputs.forEach((checkbox) => {
     const key = checkbox.getAttribute('data-cat');
-    checkbox.checked = currentSettings.categories[key] !== false;
+    const isChecked = currentSettings.categories[key] !== false;
+    checkbox.checked = isChecked;
+    if (isChecked) enabledCatCount++;
   });
+  if (els.categorySummary) {
+    els.categorySummary.textContent =
+      enabledCatCount === catInputs.length
+        ? 'All enabled'
+        : `${enabledCatCount}/${catInputs.length} selected`;
+  }
 
   els.recipientEmailInput.value = currentSettings.recipientEmail || '';
   els.webhookInput.value = currentSettings.webhookUrl || DEFAULT_WEBHOOK_URL;
@@ -358,6 +383,7 @@ els.categoryFilters.addEventListener('change', async (e) => {
   if (!key) return;
   await saveSettings({ categories: { [key]: target.checked } });
   showToast('Category filter updated');
+  await loadState();
 });
 
 els.btnSaveEmail.addEventListener('click', async () => {

@@ -766,9 +766,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
 
         const sentSet = new Set(state.sentEmailIds);
-        const filteredPool = onlyUnsent
-          ? allCached.filter((item) => !sentSet.has(item.id) && !item.sentToEmail)
-          : allCached;
+        const filteredPool = allCached.filter((item) => {
+          const catKey = item.categoryKey || 'khac';
+          if (state.settings.categories[catKey] === false) return false;
+          if (onlyUnsent && (sentSet.has(item.id) || item.sentToEmail)) return false;
+          return true;
+        });
         const targetItems = filteredPool.slice(0, count);
 
         if (targetItems.length === 0) {
