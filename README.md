@@ -12,11 +12,10 @@ Works on Chrome, Brave, Edge, and other Chromium browsers. Takes less than a min
 
 ## Highlights
 
-- **Desktop notifications** when new announcements appear while you browse FAP.
-- **Clean email summaries** with full text, images in their original order, and organized links to attachments or folders — handy for reading on mobile or summarizing with Gemini in Gmail.
-- **Unsent & Sent History** tabs so you never receive duplicate emails, with one-click **Send / Resend** whenever you want to send manually.
-- **Category filters** (Academic, Exam, Finance, General, Student Services, Other) that filter both notifications and the popup list right away.
-- **Works on both FAP layouts** — supports both the new and classic FAP interfaces seamlessly.
+- **Desktop alerts** when new announcements appear on FAP.
+- **Email digest** with clean text, images, and attachment links.
+- **Unsent & Sent History** to avoid duplicates, with manual Send/Resend.
+- **Category filters** for Academic, Exam, Finance, General, and Student Services.
 
 ## Install
 

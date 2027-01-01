@@ -12,11 +12,10 @@ Dùng được trên Chrome, Brave, Edge và các trình duyệt nhân Chromium 
 
 ## Điểm nổi bật
 
-- **Thông báo ngay trên máy tính** khi có tin mới lúc bạn mở FAP.
-- **Bản tin email gọn gàng** giữ đủ nội dung, hình ảnh đúng thứ tự bài gốc và gom riêng các tệp/thư mục đính kèm — rất tiện xem trên điện thoại hoặc nhờ Gemini trong Gmail tóm tắt nhanh.
-- **Tách riêng tin chưa gửi & lịch sử đã gửi** giúp tránh nhận mail trùng lặp, có sẵn nút **Send / Resend** nếu bạn muốn chủ động gửi tay.
-- **Bộ lọc chuyên mục** (Đào tạo, Khảo thí, Tài chính, Chung, Dịch vụ SV, Khác) lọc tức thì cả danh sách trong popup lẫn thông báo.
-- **Hỗ trợ cả 2 giao diện FAP** — dùng mượt trên cả giao diện FAP mới và cũ.
+- **Thông báo máy tính** khi có tin mới trên FAP.
+- **Bản tin email gọn đẹp** kèm nội dung, hình ảnh và tệp đính kèm.
+- **Tách tin chưa gửi & đã gửi** chống trùng lặp, có nút gửi thủ công.
+- **Lọc theo chuyên mục** Đào tạo, Khảo thí, Tài chính, Chung, Dịch vụ SV.
 
 ## Cài đặt
 
